@@ -142,6 +142,32 @@ class RecordBrowsingTest extends TestCase
         $this->getJson('/api/v1/staff?per_page=999')->assertOk()->assertJsonCount(100, 'data');
     }
 
+    public function test_staff_record_status_and_sorting_apply_before_pagination(): void
+    {
+        DB::table('staff')->where('staff_number', 'TEST/001')->update(['is_active' => false]);
+        DB::table('staff')->where('staff_number', 'TEST/003')->update(['is_active' => false, 'expected_retirement_date' => '2000-01-01']);
+
+        $this->getJson('/api/v1/staff?record_status=&sort_by=&sort_direction=asc')->assertOk()->assertJsonPath('meta.total', 120);
+        $this->getJson('/api/v1/staff?quick_filter=PROGRAM_ANALYST&record_status=suspended')->assertOk()
+            ->assertJsonPath('meta.total', 1)->assertJsonPath('data.0.staff_number', 'TEST/001');
+        $this->getJson('/api/v1/staff?quick_filter=PROGRAM_ANALYST&record_status=retired')->assertOk()
+            ->assertJsonPath('meta.total', 1)->assertJsonPath('data.0.staff_number', 'TEST/003');
+        $this->getJson('/api/v1/staff?quick_filter=PROGRAM_ANALYST&record_status=active')->assertOk()
+            ->assertJsonPath('meta.total', 58);
+        $this->getJson('/api/v1/staff?sort_by=staff_number&sort_direction=desc&per_page=10')->assertOk()
+            ->assertJsonPath('data.0.staff_number', 'TEST/120');
+        $this->getJson('/api/v1/staff?sort_by=staff_number&sort_direction=asc&per_page=10&page=12')->assertOk()
+            ->assertJsonPath('data.9.staff_number', 'TEST/120');
+        $this->getJson('/api/v1/staff?sort_by=designation&sort_direction=asc')->assertOk()
+            ->assertJsonPath('data.0.staff_number', 'TEST/002');
+        $this->getJson('/api/v1/staff?sort_by=cadre&sort_direction=asc')->assertOk()
+            ->assertJsonPath('data.0.staff_number', 'TEST/002');
+        $this->getJson('/api/v1/staff?sort_by=grade')->assertOk();
+        $this->getJson('/api/v1/staff?sort_by=record_status&sort_direction=desc')->assertOk()
+            ->assertJsonPath('data.0.staff_number', 'TEST/001');
+        $this->getJson('/api/v1/staff?sort_by=invalid')->assertUnprocessable()->assertJsonValidationErrors('sort_by');
+    }
+
     public function test_audit_logs_include_and_search_the_actor_name(): void
     {
         AuditLogService::log('STAFF_CREATED', 'STAFF_MANAGEMENT');
@@ -149,6 +175,28 @@ class RecordBrowsingTest extends TestCase
             ->assertJsonPath('meta.total', 1)->assertJsonPath('data.0.username', 'demo-admin')
             ->assertJsonPath('data.0.user.name', 'Ada Demo Administrator');
         $this->getJson('/api/v1/admin/audit-logs?search=Unmatched')->assertOk()->assertJsonPath('meta.total', 0);
+    }
+
+    public function test_audit_and_user_sorting_applies_before_pagination(): void
+    {
+        AuditLogService::log('Z_ACTION', 'STAFF_MANAGEMENT');
+        AuditLogService::log('A_ACTION', 'STAFF_MANAGEMENT');
+        $this->getJson('/api/v1/admin/audit-logs?sort_by=action&sort_direction=asc&per_page=10')->assertOk()
+            ->assertJsonPath('data.0.action', 'A_ACTION');
+        $this->getJson('/api/v1/admin/audit-logs?sort_by=action&sort_direction=desc&per_page=10')->assertOk()
+            ->assertJsonPath('data.0.action', 'Z_ACTION');
+        $this->getJson('/api/v1/admin/audit-logs?sort_direction=invalid')->assertUnprocessable();
+
+        DB::table('roles')->insert(['id' => 2, 'name' => 'Viewer', 'code' => 'VIEWER']);
+        User::create(['name' => 'Zed User', 'username' => 'zed', 'email' => 'zed@example.test',
+            'password' => bcrypt('test-password'), 'role_id' => 2, 'status' => 'active']);
+        $this->getJson('/api/v1/admin/users?sort_by=name&sort_direction=desc&per_page=1')->assertOk()
+            ->assertJsonPath('data.data.0.username', 'zed');
+        $this->getJson('/api/v1/admin/users?sort_by=name&sort_direction=desc&per_page=1&page=2')->assertOk()
+            ->assertJsonPath('data.data.0.username', 'demo-admin');
+        $this->getJson('/api/v1/admin/users?sort_by=role&sort_direction=desc&per_page=1')->assertOk()
+            ->assertJsonPath('data.data.0.username', 'zed');
+        $this->getJson('/api/v1/admin/users?sort_by=invalid')->assertUnprocessable();
     }
 
     public function test_staff_updates_audit_actual_changed_fields(): void

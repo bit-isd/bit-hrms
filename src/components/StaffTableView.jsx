@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { MapPin } from "lucide-react";
 import StaffActivity from "./StaffActivity";
+import { SortHeader } from "./RecordControls";
 
 const VIEW_KEY = "bit_hrms_table_view";
 
@@ -54,7 +55,7 @@ function DateLines({ items }) {
 }
 
 // Compact layout: related fields are stacked so every column fits on screen without horizontal scrolling.
-export function CompactStaffTable({ rows, variant = "roll", startIndex = 0, loading, emptyMessage, onOpen, onEdit, canEdit = false, canChangeActivity = false, onActivityChange, activityBusy }) {
+export function CompactStaffTable({ rows, variant = "roll", startIndex = 0, loading, emptyMessage, onOpen, onEdit, canEdit = false, canChangeActivity = false, onActivityChange, activityBusy, sort, onSort }) {
   const roll = variant === "roll";
   const dates = (staff) => roll
     ? [["DOB", staff.date_of_birth], ["1st Appt", staff.date_of_first_appointment], ["Conf", staff.date_of_confirmation], ["Pres", staff.date_of_present_appointment], ["Ret", staff.expected_retirement_date, true]]
@@ -76,12 +77,12 @@ export function CompactStaffTable({ rows, variant = "roll", startIndex = 0, load
         <thead>
           <tr className="bg-slate-100 text-slate-800 text-xs font-bold uppercase border-b border-slate-200">
             <th className="py-3 px-2 text-center">S/N</th>
-            <th className="py-3 px-3">Officer / OG No.</th>
-            <th className="py-3 px-3">Designation / Cadre / GL</th>
-            <th className="py-3 px-3">Key Dates</th>
-            {roll && <th className="py-3 px-3">LGA / Qualification</th>}
-            <th className="py-3 px-3">Current Station / Remarks</th>
-            <th className="py-3 px-3">Status</th>
+            <SortHeader label="Officer / OG No." field="surname" sort={sort} onSort={onSort} className="py-3 px-3" />
+            <SortHeader label="Designation / Cadre / GL" field="designation" sort={sort} onSort={onSort} className="py-3 px-3" />
+            <SortHeader label="Key Dates (DOB)" field="date_of_birth" sort={sort} onSort={onSort} className="py-3 px-3" />
+            {roll && <SortHeader label="LGA / Qualification" field="lga_of_origin" sort={sort} onSort={onSort} className="py-3 px-3" />}
+            <SortHeader label="Current Station / Remarks" field="current_station" sort={sort} onSort={onSort} className="py-3 px-3" />
+            <SortHeader label="Status" field="record_status" sort={sort} onSort={onSort} className="py-3 px-3" />
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100 text-sm">

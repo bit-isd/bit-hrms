@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import axios from "axios";
-import { Pagination, QuickFilters, RecordFilters } from "./RecordControls";
+import { Pagination, QuickFilters, RecordFilters, SortHeader, nextSort } from "./RecordControls";
 import { CircleCheck, Pencil, Plus, TriangleAlert, X } from "lucide-react";
 
 export default function UserManagementModal({ onClose, apiBase }) {
@@ -18,8 +18,9 @@ export default function UserManagementModal({ onClose, apiBase }) {
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [position, setPosition] = useState({ key: "", page: 1 });
   const [perPage, setPerPage] = useState(25);
+  const [sort, setSort] = useState({ field: "", direction: "asc" });
   const [meta, setMeta] = useState({ current_page: 1, last_page: 1, total: 0 });
-  const queryKey = JSON.stringify([debouncedSearch, filters.status, filters.role_id, filters.department_id, perPage]);
+  const queryKey = JSON.stringify([debouncedSearch, filters.status, filters.role_id, filters.department_id, perPage, sort]);
   const page = position.key === queryKey ? position.page : 1;
   const setPage = (value) => setPosition({ key: queryKey, page: value });
   const updateFilter = (key, value) => setFilters((current) => ({ ...current, [key]: value }));
@@ -47,7 +48,7 @@ export default function UserManagementModal({ onClose, apiBase }) {
   const fetchUsers = async (signal) => {
     setLoading(true);
     try {
-      const res = await axios.get(`${apiBase}/admin/users`, { params: { ...filters, search: debouncedSearch, page, per_page: perPage }, signal });
+      const res = await axios.get(`${apiBase}/admin/users`, { params: { ...filters, search: debouncedSearch, page, per_page: perPage, sort_by: sort.field, sort_direction: sort.direction }, signal });
       if (res.data.success) {
         setUsers(res.data.data.data || res.data.data);
         setMeta(res.data.data);
@@ -377,12 +378,9 @@ export default function UserManagementModal({ onClose, apiBase }) {
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="bg-slate-100 text-slate-800 text-[11px] font-bold uppercase border-b border-slate-200">
-                <th className="py-2.5 px-3">Officer Name</th>
-                <th className="py-2.5 px-3">Username & Email</th>
-                <th className="py-2.5 px-3">Role</th>
-                <th className="py-2.5 px-3">Designation / GL</th>
-                <th className="py-2.5 px-3 text-center">First Login Status</th>
-                <th className="py-2.5 px-3 text-center">Status</th>
+                {[["Officer Name", "name"], ["Username & Email", "username"], ["Role", "role"], ["Designation / GL", "designation"], ["First Login Status", "is_first_login"], ["Status", "status"]].map(([label, field]) =>
+                  <SortHeader key={field} label={label} field={field} sort={sort} onSort={(value) => setSort((current) => nextSort(current, value))} className="py-2.5 px-3" />
+                )}
                 <th className="py-2.5 px-3 text-center">Actions</th>
               </tr>
             </thead>

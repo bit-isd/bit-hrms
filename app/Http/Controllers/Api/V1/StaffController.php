@@ -29,6 +29,11 @@ class StaffController extends Controller
 
     public function index(Request $request): JsonResponse
     {
+        $request->validate([
+            'record_status' => ['nullable', Rule::in(['active', 'suspended', 'retired'])],
+            'sort_by' => ['nullable', Rule::in(['designation', 'cadre', 'grade', 'surname', 'first_name', 'staff_number', 'gender', 'date_of_birth', 'date_of_first_appointment', 'date_of_confirmation', 'date_of_present_appointment', 'expected_retirement_date', 'lga_of_origin', 'qualification', 'current_station', 'record_status'])],
+            'sort_direction' => ['nullable', Rule::in(['asc', 'desc'])],
+        ]);
         $query = Staff::with(['department', 'unit', 'designation', 'gradeLevel', 'status']);
 
         if ($search = trim($request->input('search', ''))) {
@@ -105,6 +110,15 @@ class StaffController extends Controller
             $query->whereHas('status', fn($statusQuery) => $statusQuery->where('code', $status));
         }
 
+        if ($recordStatus = $request->input('record_status')) {
+            if ($recordStatus === 'retired') {
+                $query->whereDate('expected_retirement_date', '<=', Carbon::today());
+            } else {
+                $query->where(fn ($q) => $q->whereNull('expected_retirement_date')->orWhereDate('expected_retirement_date', '>', Carbon::today()))
+                    ->where('is_active', $recordStatus === 'active');
+            }
+        }
+
         $quickFilter = $request->input('quick_filter', 'ALL');
         if (in_array($quickFilter, ['ACTIVE', 'POSTED'], true)) {
             $query->whereHas('status', fn($statusQuery) => $statusQuery->where('code', $quickFilter));
@@ -129,7 +143,26 @@ class StaffController extends Controller
         }
 
         $perPage = max(1, min(100, (int) $request->input('per_page', 25)));
-        $staff = $query->orderBy('grade_level_id', 'desc')->orderBy('id')->paginate($perPage);
+        $sort = $request->input('sort_by');
+        $direction = $request->input('sort_direction', 'asc');
+        if ($sort === 'designation') {
+            $query->orderBy(Designation::select('name')->whereColumn('designations.id', 'staff.designation_id'), $direction);
+        } elseif ($sort === 'cadre') {
+            $query->orderBy(Designation::select('cadre_name')->whereColumn('designations.id', 'staff.designation_id'), $direction);
+        } elseif ($sort === 'grade') {
+            $query->orderBy(GradeLevel::select('level_number')->whereColumn('grade_levels.id', 'staff.grade_level_id'), $direction);
+        } elseif ($sort === 'record_status') {
+            $query->orderByRaw("CASE WHEN expected_retirement_date <= ? THEN 'retired' WHEN is_active = ? THEN 'active' ELSE 'suspended' END {$direction}", [Carbon::today()->toDateString(), true]);
+        } elseif ($sort === 'staff_number') {
+            $query->orderByRaw("COALESCE(NULLIF(ogun_employee_number, ''), staff_number) {$direction}");
+        } elseif ($sort === 'current_station') {
+            $query->orderByRaw("COALESCE(NULLIF(current_station, ''), remarks) {$direction}");
+        } elseif ($sort) {
+            $query->orderBy("staff.{$sort}", $direction);
+        } else {
+            $query->orderBy('grade_level_id', 'desc');
+        }
+        $staff = $query->orderBy('staff.id')->paginate($perPage);
 
         return response()->json([
             'success' => true,

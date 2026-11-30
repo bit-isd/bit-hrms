@@ -21,6 +21,10 @@ class UserController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
+        $request->validate([
+            'sort_by' => ['nullable', Rule::in(['name', 'username', 'role', 'designation', 'is_first_login', 'status'])],
+            'sort_direction' => ['nullable', Rule::in(['asc', 'desc'])],
+        ]);
         $query = User::with(['role', 'department']);
         if ($search = trim($request->input('search', ''))) {
             $query->where(function ($users) use ($search) {
@@ -33,7 +37,16 @@ class UserController extends Controller
         foreach (['status', 'role_id', 'department_id'] as $filter) {
             if ($value = $request->input($filter)) $query->where($filter, $value);
         }
-        $users = $query->orderByDesc('id')->paginate(max(1, min(100, $request->integer('per_page', 25))));
+        $sort = $request->input('sort_by');
+        $direction = $request->input('sort_direction', 'asc');
+        if ($sort === 'role') {
+            $query->orderBy(Role::select('name')->whereColumn('roles.id', 'users.role_id'), $direction);
+        } elseif ($sort) {
+            $query->orderBy("users.{$sort}", $direction);
+        } else {
+            $query->orderByDesc('id');
+        }
+        $users = $query->orderBy('users.id')->paginate(max(1, min(100, $request->integer('per_page', 25))));
 
         $roles = Role::orderBy('name')->get();
         $departments = Department::orderBy('name')->get();

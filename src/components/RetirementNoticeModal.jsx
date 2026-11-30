@@ -1,4 +1,5 @@
 import React from "react";
+import { createPortal } from "react-dom";
 import { Printer } from "lucide-react";
 
 export default function RetirementNoticeModal({ isOpen, onClose, noticeData }) {
@@ -7,13 +8,19 @@ export default function RetirementNoticeModal({ isOpen, onClose, noticeData }) {
   const staff = noticeData.staff;
   const rules = noticeData.statutory_rules;
   const sig = noticeData.signatory;
+  const confirmation = noticeData.type === "confirmation";
 
   const handlePrint = () => {
-    window.print();
+    document.body.classList.add("printing-notice");
+    try {
+      window.print();
+    } finally {
+      document.body.classList.remove("printing-notice");
+    }
   };
 
-  return (
-    <div className="fixed inset-0 bg-slate-900/60 z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+  return createPortal(
+    <div className="notice-modal fixed inset-0 bg-slate-900/60 z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
       <div className="bg-white rounded-xl max-w-2xl w-full p-6 sm:p-8 space-y-6 shadow-2xl border border-slate-200 max-h-[95vh] overflow-y-auto print:max-h-none print:shadow-none print:border-none print:p-0">
         
         {/* Modal Controls (Hidden in Print) */}
@@ -66,7 +73,7 @@ export default function RetirementNoticeModal({ isOpen, onClose, noticeData }) {
           {/* Reference & Date */}
           <div className="flex justify-between items-center text-xs font-mono pt-2">
             <div>
-              <strong>Ref. No:</strong> {noticeData.reference_number}
+              <strong>Ref. No:</strong> {confirmation ? noticeData.reference_number.replace("/RET/", "/CONF/") : noticeData.reference_number}
             </div>
             <div>
               <strong>Date:</strong> {noticeData.date}
@@ -91,11 +98,15 @@ export default function RetirementNoticeModal({ isOpen, onClose, noticeData }) {
 
           {/* Subject */}
           <div className="font-bold text-slate-950 underline uppercase text-center pt-2 tracking-wide text-xs sm:text-sm">
-            STATUTORY RETIREMENT NOTIFICATION FROM THE PUBLIC SERVICE
+            {confirmation ? "NOTICE OF CONFIRMATION DUE" : "STATUTORY RETIREMENT NOTIFICATION FROM THE PUBLIC SERVICE"}
           </div>
 
           {/* Letter Body */}
-          <div className="space-y-3 pt-2 text-justify">
+          {confirmation ? <div className="space-y-3 pt-2 text-justify">
+            <p>Our records indicate that you have served for at least two years since your first appointment and that your confirmation has not yet been recorded.</p>
+            <p>Your date of first appointment is <strong>{staff.date_of_first_appointment}</strong>. Please contact the appropriate administrative office to review your confirmation status and provide any required documentation.</p>
+            <p>This notice is a reminder for review and does not itself constitute confirmation of appointment.</p>
+          </div> : <div className="space-y-3 pt-2 text-justify">
             <p>
               I am directed to bring to your attention that in accordance with the provisions of{" "}
               <strong>{rules.rule}</strong> of the Ogun State Public Service, all officers are statutorily required to retire from service upon attaining sixty (60) years of age or completing thirty-five (35) years of pensionable public service, whichever occurs earlier.
@@ -121,7 +132,7 @@ export default function RetirementNoticeModal({ isOpen, onClose, noticeData }) {
             <p>
               The Bureau profoundly commends your dedicated and meritorious contributions to the growth and digital development of the Bureau and Ogun State Public Service.
             </p>
-          </div>
+          </div>}
 
           {/* Signatory Block */}
           <div className="pt-8 space-y-1 text-xs">
@@ -134,6 +145,7 @@ export default function RetirementNoticeModal({ isOpen, onClose, noticeData }) {
         </div>
 
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

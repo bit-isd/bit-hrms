@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Validation\Rule;
 
 class AuditLogController extends Controller
 {
@@ -18,6 +20,8 @@ class AuditLogController extends Controller
             'from' => 'nullable|date',
             'to' => 'nullable|date',
             'per_page' => 'nullable|integer|min:1|max:100',
+            'sort_by' => ['nullable', Rule::in(['created_at', 'username', 'user_name', 'action', 'module', 'description', 'ip_address', 'changes'])],
+            'sort_direction' => ['nullable', Rule::in(['asc', 'desc'])],
         ]);
 
         $query = AuditLog::with('user:id,name');
@@ -52,7 +56,18 @@ class AuditLogController extends Controller
         }
 
         $perPage = min(max($request->integer('per_page', 25), 10), 100);
-        $logs = $query->orderByDesc('created_at')->orderByDesc('id')->paginate($perPage);
+        $sort = $request->input('sort_by');
+        $direction = $request->input('sort_direction', 'asc');
+        if ($sort === 'user_name') {
+            $query->orderBy(User::select('name')->whereColumn('users.id', 'audit_logs.user_id'), $direction);
+        } elseif ($sort === 'changes') {
+            $query->orderByRaw("CASE WHEN previous_values IS NOT NULL OR new_values IS NOT NULL THEN 1 ELSE 0 END {$direction}");
+        } elseif ($sort) {
+            $query->orderBy("audit_logs.{$sort}", $direction);
+        } else {
+            $query->orderByDesc('created_at');
+        }
+        $logs = $query->orderByDesc('audit_logs.id')->paginate($perPage);
 
         return response()->json([
             'success' => true,

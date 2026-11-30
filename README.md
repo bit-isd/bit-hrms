@@ -72,6 +72,10 @@ Audit entries record the actor's username and request IP address alongside actio
 
 Staff Nominal Roll, Bureau Staff Registry, and Staff Directory Cards share server-side search, department/grade/status filters, cadre quick filters, and pagination across the entire matching dataset. Milestones, user accounts, import errors, personnel documents, and posting history also support search, relevant quick filters, and pagination. Filters reset pagination to the first matching page.
 
+Staff lifecycle quick filters (Active, Suspended, Retired) can be combined with cadre and posting/employment filters. Click sortable column headings to toggle ascending or descending order; server-paginated tables sort the complete matching dataset before pagination. Compact staff headings sort by their primary field (Key Dates uses date of birth). Action and row-number headings are not sortable.
+
+When adding an event, select an officer from the search results rather than only typing a name. New promotion records use the officer's current grade automatically; historical promotion grades remain editable. Milestone notices distinguish confirmation reminders from retirement notices and can be printed from their preview.
+
 The Vite development proxy forwards the connecting client's IP, and Laravel trusts loopback proxies by default. Restart Vite and Laravel after changing proxy configuration. For a production reverse proxy, set `TRUSTED_PROXIES` to a comma-separated list of its actual IP addresses or CIDR ranges. The proxy must sanitize incoming forwarded headers and append the real connecting address. Do not trust all internet clients. IPs identify the network address visible to the trusted proxy; a client behind NAT or a VPN may share a public address. Old loopback audit entries cannot be reconstructed and are left unchanged.
 
 ### 8. Nominal Roll CSV Downloads

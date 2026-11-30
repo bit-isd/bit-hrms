@@ -124,6 +124,9 @@
 
 @media print {
   html { color-scheme: light !important; }
+  body.printing-notice #root { display: none !important; }
+  body.printing-notice .notice-modal { position: static !important; display: block !important; overflow: visible !important; padding: 0 !important; background: white !important; }
+  body.printing-notice .notice-modal > div { max-width: none !important; max-height: none !important; overflow: visible !important; }
   .app-shell, .app-shell main { height: auto !important; overflow: visible !important; }
   .compact-staff-table { overflow: visible !important; }
   .compact-staff-table table { min-width: 0 !important; }

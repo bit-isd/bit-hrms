@@ -16,7 +16,7 @@ import StaffProfilePrint from "./components/StaffProfilePrint";
 import StaffActivity from "./components/StaffActivity";
 import { CompactStaffTable, TableViewToggle, useTableView } from "./components/StaffTableView";
 import { useDialog } from "./components/AppDialog";
-import { Pagination, QuickFilters, RecordFilters, STAFF_QUICK_FILTERS, useRecordPage } from "./components/RecordControls";
+import { Pagination, QuickFilters, RecordFilters, SortHeader, nextSort, STAFF_QUICK_FILTERS, useRecordPage } from "./components/RecordControls";
 import { Bell, Briefcase, Building2, Camera, CalendarDays, ClipboardList, Download, Folder, Gavel, GraduationCap, Hourglass, MapPin, PanelLeftClose, PanelLeftOpen, Plane, Printer, RefreshCw, Settings2, ShieldAlert, TrendingUp, Users, X } from "lucide-react";
 
 const API_BASE = "/api/v1";
@@ -129,6 +129,7 @@ export default function App() {
   const [debouncedAuditSearch, setDebouncedAuditSearch] = useState("");
   const [auditPage, setAuditPage] = useState(1);
   const [auditPerPage, setAuditPerPage] = useState(25);
+  const [auditSort, setAuditSort] = useState({ field: "", direction: "asc" });
   const [loading, setLoading] = useState(false);
   const [auditLoading, setAuditLoading] = useState(false);
   const [milestoneData, setMilestoneData] = useState(null);
@@ -143,8 +144,10 @@ export default function App() {
   const [selectedDept, setSelectedDept] = useState("");
   const [selectedGrade, setSelectedGrade] = useState("");
   const [selectedStatus, setSelectedStatus] = useState("");
+  const [recordStatus, setRecordStatus] = useState("");
+  const [staffSort, setStaffSort] = useState({ field: "", direction: "asc" });
   const [staffListCadreFilter, setStaffListCadreFilter] = useState("ALL"); // ALL, PROGRAM_ANALYST, DATA_PROCESSING, POSTED, ACTIVE
-  const staffQueryKey = JSON.stringify([debouncedSearch, searchField, selectedDept, selectedGrade, selectedStatus, staffListCadreFilter, staffPerPage, activeTab]);
+  const staffQueryKey = JSON.stringify([debouncedSearch, searchField, selectedDept, selectedGrade, selectedStatus, recordStatus, staffListCadreFilter, staffSort, staffPerPage, activeTab]);
   const staffPage = staffPosition.key === staffQueryKey ? staffPosition.page : 1;
   const setStaffPage = (page) => setStaffPosition({ key: staffQueryKey, page });
   useEffect(() => {
@@ -156,6 +159,7 @@ export default function App() {
     setSelectedDept("");
     setSelectedGrade("");
     setSelectedStatus("");
+    setRecordStatus("");
     setStaffListCadreFilter("ALL");
     setStaffPage(1);
   };
@@ -465,7 +469,7 @@ export default function App() {
   const fetchStaff = async (searchQuery = debouncedSearch, signal) => {
     setLoading(true);
     try {
-      const params = { search: searchQuery, search_field: searchField, quick_filter: staffListCadreFilter, status: selectedStatus, page: staffPage, per_page: staffPerPage };
+      const params = { search: searchQuery, search_field: searchField, quick_filter: staffListCadreFilter, status: selectedStatus, record_status: recordStatus, sort_by: staffSort.field, sort_direction: staffSort.direction, page: staffPage, per_page: staffPerPage };
       if (permissions.isDeptRestricted && permissions.deptId) {
         params.department_id = permissions.deptId;
       } else if (selectedDept) {
@@ -503,7 +507,7 @@ export default function App() {
     setAuditLoading(true);
     try {
       const res = await axios.get(`${API_BASE}/admin/audit-logs`, {
-        params: { ...auditFilters, search: debouncedAuditSearch, page, per_page: auditPerPage },
+        params: { ...auditFilters, search: debouncedAuditSearch, page, per_page: auditPerPage, sort_by: auditSort.field, sort_direction: auditSort.direction },
       });
       setAuditLogs(res.data.data || []);
       setAuditMeta(res.data.meta || { current_page: 1, last_page: 1, total: 0, actions: [], modules: [] });
@@ -558,7 +562,7 @@ export default function App() {
     if (activeTab === "audit" && permissions.canViewAudit && authToken) {
       fetchAuditLogs(auditPage);
     }
-  }, [activeTab, permissions.canViewAudit, authToken, auditPage, auditPerPage, auditFilters.action, auditFilters.module, auditFilters.from, auditFilters.to, debouncedAuditSearch]);
+  }, [activeTab, permissions.canViewAudit, authToken, auditPage, auditPerPage, auditFilters.action, auditFilters.module, auditFilters.from, auditFilters.to, debouncedAuditSearch, auditSort]);
 
   const displayNominalRoll = staffList;
   const filteredStaffRegistry = staffList;
@@ -789,10 +793,13 @@ export default function App() {
         </select>
         <button type="button" onClick={resetStaffFilters} className="px-3 py-2 border border-slate-300 rounded text-xs hover:bg-slate-50">Reset filters</button>
       </div>
-      <QuickFilters options={STAFF_QUICK_FILTERS} value={staffListCadreFilter} onChange={(value) => { setStaffListCadreFilter(value); setSelectedStatus(""); }} label="Staff quick filters" />
+      <QuickFilters options={STAFF_QUICK_FILTERS} value={staffListCadreFilter} onChange={setStaffListCadreFilter} label="Staff quick filters" />
+      <QuickFilters options={[{ key: "", label: "All record statuses" }, { key: "active", label: "Active" }, { key: "suspended", label: "Suspended" }, { key: "retired", label: "Retired" }]} value={recordStatus} onChange={setRecordStatus} label="Staff record status" />
     </div>
   );
   const staffPagination = <Pagination page={staffMeta.current_page} lastPage={staffMeta.last_page} total={staffMeta.total} perPage={staffPerPage} onPage={setStaffPage} onPerPage={setStaffPerPage} loading={loading} />;
+  const sortStaff = (field) => setStaffSort((current) => nextSort(current, field));
+  const staffHeading = (label, field, className) => <SortHeader label={label} field={field} sort={staffSort} onSort={sortStaff} className={className} />;
 
   const navItems = [
     {
@@ -1540,6 +1547,8 @@ export default function App() {
                   canChangeActivity={permissions.canChangeStaffActivity}
                   onActivityChange={handleStaffActivity}
                   activityBusy={activityBusy}
+                  sort={staffSort}
+                  onSort={sortStaff}
                 />
               ) : (
               <div className="bg-white rounded-lg border border-slate-200 shadow-xs overflow-x-auto">
@@ -1547,20 +1556,20 @@ export default function App() {
                   <thead>
                     <tr className="bg-slate-100 text-slate-800 text-[11px] font-bold uppercase border-b border-slate-200">
                       <th className="py-2.5 px-3 w-10 text-center">S/N</th>
-                      <th className="py-2.5 px-3 min-w-[150px]">Designation of Post</th>
-                      <th className="py-2.5 px-2 text-center w-12">GL</th>
-                      <th className="py-2.5 px-3 min-w-[200px]">Name of the Present Holder (Surname in Caps)</th>
-                      <th className="py-2.5 px-2 text-center min-w-[90px]">OG. No.</th>
-                      <th className="py-2.5 px-2 text-center w-12">Sex</th>
-                      <th className="py-2.5 px-2.5 min-w-[95px]">Date of Birth</th>
-                      <th className="py-2.5 px-2.5 min-w-[95px]">Date of 1st Appt.</th>
-                      <th className="py-2.5 px-2.5 min-w-[95px]">Date of Conf.</th>
-                      <th className="py-2.5 px-2.5 min-w-[95px]">Date of Pres. Appt.</th>
-                      <th className="py-2.5 px-2.5 min-w-[105px] text-amber-900">Exp. Retirement Date</th>
-                      <th className="py-2.5 px-2.5 min-w-[110px]">LGA of Origin</th>
-                      <th className="py-2.5 px-2.5 min-w-[100px]">Qualifications</th>
-                      <th className="py-2.5 px-3 min-w-[160px]">Current Station / Remarks</th>
-                      <th className="py-2.5 px-3">Record Status</th>
+                      {staffHeading("Designation of Post", "designation", "py-2.5 px-3 min-w-[150px]")}
+                      {staffHeading("GL", "grade", "py-2.5 px-2 text-center w-12")}
+                      {staffHeading("Name of the Present Holder (Surname in Caps)", "surname", "py-2.5 px-3 min-w-[200px]")}
+                      {staffHeading("OG. No.", "staff_number", "py-2.5 px-2 text-center min-w-[90px]")}
+                      {staffHeading("Sex", "gender", "py-2.5 px-2 text-center w-12")}
+                      {staffHeading("Date of Birth", "date_of_birth", "py-2.5 px-2.5 min-w-[95px]")}
+                      {staffHeading("Date of 1st Appt.", "date_of_first_appointment", "py-2.5 px-2.5 min-w-[95px]")}
+                      {staffHeading("Date of Conf.", "date_of_confirmation", "py-2.5 px-2.5 min-w-[95px]")}
+                      {staffHeading("Date of Pres. Appt.", "date_of_present_appointment", "py-2.5 px-2.5 min-w-[95px]")}
+                      {staffHeading("Exp. Retirement Date", "expected_retirement_date", "py-2.5 px-2.5 min-w-[105px] text-amber-900")}
+                      {staffHeading("LGA of Origin", "lga_of_origin", "py-2.5 px-2.5 min-w-[110px]")}
+                      {staffHeading("Qualifications", "qualification", "py-2.5 px-2.5 min-w-[100px]")}
+                      {staffHeading("Current Station / Remarks", "current_station", "py-2.5 px-3 min-w-[160px]")}
+                      {staffHeading("Record Status", "record_status", "py-2.5 px-3")}
                       <th className="py-2.5 px-2 text-center min-w-[100px] sticky right-0 bg-slate-100 no-print">Actions</th>
                     </tr>
                   </thead>
@@ -1807,6 +1816,8 @@ export default function App() {
                   canChangeActivity={permissions.canChangeStaffActivity}
                   onActivityChange={handleStaffActivity}
                   activityBusy={activityBusy}
+                  sort={staffSort}
+                  onSort={sortStaff}
                 />
               ) : (
               <div className="bg-white rounded-lg border border-slate-200 shadow-xs overflow-x-auto">
@@ -1814,16 +1825,16 @@ export default function App() {
                   <thead>
                     <tr className="bg-slate-100 text-slate-800 text-[11px] font-bold uppercase border-b border-slate-200">
                       <th className="py-2.5 px-3 w-10 text-center">S/N</th>
-                      <th className="py-2.5 px-3 min-w-[160px]">Surname (in Capital)</th>
-                      <th className="py-2.5 px-3 min-w-[160px]">Other Names</th>
-                      <th className="py-2.5 px-3 min-w-[200px]">Cadre / Designation</th>
-                      <th className="py-2.5 px-2 text-center w-12">Sex</th>
-                      <th className="py-2.5 px-2.5 min-w-[95px]">Date of Birth</th>
-                      <th className="py-2.5 px-2.5 min-w-[95px]">Date of 1st Appt.</th>
-                      <th className="py-2.5 px-2.5 min-w-[95px]">Date of Present Appt.</th>
-                      <th className="py-2.5 px-2.5 text-center min-w-[90px]">OG Number</th>
-                      <th className="py-2.5 px-3 min-w-[180px]">Current Station / Remarks</th>
-                      <th className="py-2.5 px-3">Record Status</th>
+                      {staffHeading("Surname (in Capital)", "surname", "py-2.5 px-3 min-w-[160px]")}
+                      {staffHeading("Other Names", "first_name", "py-2.5 px-3 min-w-[160px]")}
+                      {staffHeading("Cadre / Designation", "cadre", "py-2.5 px-3 min-w-[200px]")}
+                      {staffHeading("Sex", "gender", "py-2.5 px-2 text-center w-12")}
+                      {staffHeading("Date of Birth", "date_of_birth", "py-2.5 px-2.5 min-w-[95px]")}
+                      {staffHeading("Date of 1st Appt.", "date_of_first_appointment", "py-2.5 px-2.5 min-w-[95px]")}
+                      {staffHeading("Date of Present Appt.", "date_of_present_appointment", "py-2.5 px-2.5 min-w-[95px]")}
+                      {staffHeading("OG Number", "staff_number", "py-2.5 px-2.5 text-center min-w-[90px]")}
+                      {staffHeading("Current Station / Remarks", "current_station", "py-2.5 px-3 min-w-[180px]")}
+                      {staffHeading("Record Status", "record_status", "py-2.5 px-3")}
                       <th className="py-2.5 px-2 text-center min-w-[80px] sticky right-0 bg-slate-100 no-print">Actions</th>
                     </tr>
                   </thead>
@@ -2126,10 +2137,10 @@ export default function App() {
                       <table className="w-full text-left text-xs min-w-[500px]">
                         <thead>
                           <tr className="bg-rose-100/70 text-rose-900 font-semibold border-b border-rose-200">
-                            <th className="py-2 px-3">Row</th>
-                            <th className="py-2 px-3">Staff ID</th>
-                            <th className="py-2 px-3">Name</th>
-                            <th className="py-2 px-3">Validation Errors</th>
+                            <SortHeader label="Row" field="row" sort={importRecords.sort} onSort={importRecords.onSort} className="py-2 px-3" />
+                            <SortHeader label="Staff ID" field="staff_number" sort={importRecords.sort} onSort={importRecords.onSort} className="py-2 px-3" />
+                            <SortHeader label="Name" field="name" sort={importRecords.sort} onSort={importRecords.onSort} className="py-2 px-3" />
+                            <SortHeader label="Validation Errors" field="errors" sort={importRecords.sort} onSort={importRecords.onSort} className="py-2 px-3" />
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100 text-slate-700">
@@ -2214,14 +2225,9 @@ export default function App() {
                 <table className="w-full text-left border-collapse min-w-[800px]">
                   <thead>
                     <tr className="bg-slate-50 text-slate-700 text-xs font-semibold uppercase border-b border-slate-200">
-                      <th className="py-3 px-4">Timestamp</th>
-                      <th className="py-3 px-4">User</th>
-                      <th className="py-3 px-4">User Name</th>
-                      <th className="py-3 px-4">Action</th>
-                      <th className="py-3 px-4">Module</th>
-                      <th className="py-3 px-4 min-w-[18rem]">Details</th>
-                      <th className="py-3 px-4">IP Address</th>
-                      <th className="py-3 px-4">Changes</th>
+                      {[["Timestamp", "created_at"], ["User", "username"], ["User Name", "user_name"], ["Action", "action"], ["Module", "module"], ["Details", "description"], ["IP Address", "ip_address"], ["Changes", "changes"]].map(([label, field]) =>
+                        <SortHeader key={field} label={label} field={field} sort={auditSort} onSort={(value) => { setAuditPage(1); setAuditSort((current) => nextSort(current, value)); }} className="py-3 px-4" />
+                      )}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-xs">

@@ -33,6 +33,8 @@ export default function StaffEventsTab({ type, staff = null, apiBase = "/api/v1"
   const [staffOptions, setStaffOptions] = useState([]);
   const [attachmentFile, setAttachmentFile] = useState(null);
   const [selectedStaffId, setSelectedStaffId] = useState(staff?.id || "");
+  const [currentGradeName, setCurrentGradeName] = useState("");
+  const [creating, setCreating] = useState(false);
   const blank = { title: "", occurred_on: new Date().toISOString().slice(0, 10), start_date: "", end_date: "", resumed_on: "", from_grade_level_id: "", to_grade_level_id: "", leave_type: leaveTypes.includes("Annual Leave") ? "Annual Leave" : leaveTypes[0], disciplinary_action: disciplinaryActions[0], reason: "", staff_response: "", action_taken: "", current_state: "", training_type: "", provider: "", qualification_obtained: "", circular_reference: "", remarks: "" };
   const [form, setForm] = useState(blank);
 
@@ -52,27 +54,47 @@ export default function StaffEventsTab({ type, staff = null, apiBase = "/api/v1"
 
   useEffect(() => { load(); }, [staff?.id, type, page]);
   useEffect(() => {
-    if (staff || !showForm || !staffSearch.trim()) { setStaffOptions([]); return; }
+    if (staff || editing || selectedStaffId || !showForm || !staffSearch.trim()) { setStaffOptions([]); return; }
+    let cancelled = false;
     const timer = setTimeout(async () => {
       try {
         const response = await axios.get(`${apiBase}/staff`, { params: { search: staffSearch, per_page: 10 } });
-        setStaffOptions((response.data.data || []).filter((person) => person.is_active !== false));
+        if (!cancelled) setStaffOptions((response.data.data || []).filter((person) => person.is_active !== false));
       } catch (requestError) {
+        if (cancelled) return;
         setStaffOptions([]);
         setError(requestError.response?.data?.message || "Could not search staff records.");
       }
     }, 250);
-    return () => clearTimeout(timer);
-  }, [staffSearch, showForm, staff?.id]);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [staffSearch, showForm, staff?.id, editing, selectedStaffId]);
 
-  const startCreate = () => {
-    setEditing(null); setForm(blank); setAttachmentFile(null); setSelectedStaffId(staff?.id || ""); setError(""); setShowForm(true);
+  const startCreate = async () => {
+    setError(""); setCreating(true);
+    try {
+      const currentStaff = staff && type === "PROMOTION" ? (await axios.get(`${apiBase}/staff/${staff.id}`)).data.data : staff;
+      setEditing(null); setForm({ ...blank, from_grade_level_id: currentStaff?.grade_level_id || "" }); setAttachmentFile(null);
+      setCurrentGradeName(currentStaff?.grade_level?.name || "");
+      setSelectedStaffId(currentStaff?.id || ""); setStaffSearch(""); setStaffOptions([]); setShowForm(true);
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || "Could not load the officer's current grade.");
+    } finally {
+      setCreating(false);
+    }
   };
   const startEdit = (event) => {
-    setEditing(event); setForm(Object.fromEntries(Object.keys(blank).map((key) => [key, event[key] ?? ""]))); setAttachmentFile(null); setSelectedStaffId(event.staff_id); setError(""); setShowForm(true);
+    setEditing(event); setForm(Object.fromEntries(Object.keys(blank).map((key) => [key, event[key] ?? ""]))); setAttachmentFile(null); setSelectedStaffId(event.staff_id); setStaffSearch(event.staff ? `${fullName(event.staff)} · ${event.staff.ogun_employee_number || event.staff.staff_number}` : ""); setError(""); setShowForm(true);
   };
   const save = async (event) => {
     event.preventDefault(); setError("");
+    if (!editing && !selectedStaffId) {
+      setError("Select an officer from the search results before saving.");
+      return;
+    }
+    if (!editing && type === "PROMOTION" && !form.from_grade_level_id) {
+      setError("The officer has no current grade. Update their staff record before adding a promotion.");
+      return;
+    }
     let payload = { ...form, type };
     if (type === "LEAVE") payload.occurred_on = form.start_date;
     if (type === "PROMOTION" && attachmentFile) {
@@ -123,7 +145,7 @@ export default function StaffEventsTab({ type, staff = null, apiBase = "/api/v1"
     <section className="space-y-4 text-sm">
       <header className="flex justify-between items-center gap-3">
         <div><h3 className="font-bold text-base">{staff ? `${TITLES[type]} History` : TITLES[type]}</h3><p className="text-xs text-slate-500">Chronological officer records</p></div>
-        {canManage && <button type="button" onClick={startCreate} className="inline-flex items-center gap-1 px-3 py-2 bg-emerald-700 text-white rounded text-xs font-semibold"><Plus size={15} /> Add record</button>}
+        {canManage && <button type="button" onClick={startCreate} disabled={creating} className="inline-flex items-center gap-1 px-3 py-2 bg-emerald-700 text-white rounded text-xs font-semibold disabled:opacity-50"><Plus size={15} /> Add record</button>}
       </header>
       {error && <div role="alert" className="p-2 border border-rose-300 bg-rose-50 text-rose-800 rounded text-xs">{error}</div>}
       {loading ? <p className="py-8 text-center text-slate-500">Loading timeline...</p> : events.length === 0 ? <p className="py-8 text-center text-slate-500 border border-dashed rounded">No {TITLES[type].toLowerCase()} recorded.</p> : (
@@ -153,12 +175,14 @@ export default function StaffEventsTab({ type, staff = null, apiBase = "/api/v1"
         <form onSubmit={save} className="bg-white w-full max-w-3xl max-h-[92vh] overflow-y-auto p-5 rounded border border-slate-300 space-y-4">
           <header className="flex justify-between"><h3 className="font-bold">{editing ? "Update" : "Add"} {TITLES[type].replace(/s$/, "")} Record</h3><button type="button" aria-label="Close" onClick={() => setShowForm(false)}><X size={18} /></button></header>
           {error && <p role="alert" className="text-rose-700 text-xs">{error}</p>}
-          {!staff && <div className="relative"><label className="text-xs font-semibold">Find officer *<input required={!selectedStaffId} value={staffSearch} onChange={(event) => { setStaffSearch(event.target.value); setSelectedStaffId(""); }} className="mt-1 w-full px-2.5 py-2 border rounded" placeholder="Name, staff ID or OG number" /></label>{staffOptions.length > 0 && <div className="absolute z-10 bg-white border shadow w-full max-h-40 overflow-auto">{staffOptions.map((person) => <button type="button" key={person.id} onClick={() => { setSelectedStaffId(person.id); setStaffSearch(`${fullName(person)} · ${person.ogun_employee_number || person.staff_number}`); setStaffOptions([]); }} className="block w-full text-left px-3 py-2 hover:bg-emerald-50 text-xs">{fullName(person)} · {person.ogun_employee_number || person.staff_number}</button>)}</div>}</div>}
+          {!staff && <div className="relative"><label className="text-xs font-semibold">Find officer *<input required value={staffSearch} disabled={Boolean(editing)} onChange={(event) => { setStaffSearch(event.target.value); setSelectedStaffId(""); setCurrentGradeName(""); setForm((current) => ({ ...current, from_grade_level_id: "" })); }} className="mt-1 w-full px-2.5 py-2 border rounded" placeholder="Name, staff ID or OG number" /></label>{staffOptions.length > 0 && <div className="absolute z-10 bg-white border shadow w-full max-h-40 overflow-auto">{staffOptions.map((person) => <button type="button" key={person.id} onClick={() => { setSelectedStaffId(person.id); setStaffSearch(`${fullName(person)} · ${person.ogun_employee_number || person.staff_number}`); setCurrentGradeName(person.grade_level?.name || ""); setForm((current) => ({ ...current, from_grade_level_id: person.grade_level_id || "" })); setStaffOptions([]); setError(""); }} className="block w-full text-left px-3 py-2 hover:bg-emerald-50 text-xs">{fullName(person)} · {person.ogun_employee_number || person.staff_number}</button>)}</div>}</div>}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {input("Record title", "title", true)}
             {type !== "LEAVE" && type !== "TRAINING" && input("Date", "occurred_on", true, "date")}
             {type === "PROMOTION" && <>
-              {select("Current grade", "from_grade_level_id", gradeLevels.map((grade) => [grade.id, grade.name]), true)}
+              {editing ? select("Previous grade", "from_grade_level_id", gradeLevels.map((grade) => [grade.id, grade.name]), true) : <label className="block text-xs font-semibold text-slate-700">Current grade *
+                <input readOnly value={currentGradeName || gradeLevels.find((grade) => String(grade.id) === String(form.from_grade_level_id))?.name || ""} placeholder="Select an officer with a current grade" className="mt-1 w-full px-2.5 py-2 border border-slate-300 rounded bg-slate-50 font-normal" />
+              </label>}
               {select("Promoted grade", "to_grade_level_id", gradeLevels.map((grade) => [grade.id, grade.name]), true)}
               {input("Promotion circular / reference", "circular_reference")}
               <label className="block text-xs font-semibold text-slate-700 sm:col-span-2">Supporting file (optional)

@@ -15,6 +15,19 @@ export const STAFF_QUICK_FILTERS = [
   { key: "ACTIVE", label: "Active at BIT" },
 ];
 
+export function SortHeader({ label, field, sort, onSort, className = "" }) {
+  const active = sort.field === field;
+  return <th scope="col" className={className} aria-sort={active ? (sort.direction === "asc" ? "ascending" : "descending") : "none"}>
+    <button type="button" onClick={() => onSort(field)} className="print-text text-left font-inherit hover:underline">
+      {label}<span className="no-print" aria-hidden="true">{active ? (sort.direction === "asc" ? " ▲" : " ▼") : " ↕"}</span>
+    </button>
+  </th>;
+}
+
+export function nextSort(sort, field) {
+  return { field, direction: sort.field === field && sort.direction === "asc" ? "desc" : "asc" };
+}
+
 export function QuickFilters({ options, value, onChange, label = "Quick filters" }) {
   return (
     <div role="group" aria-label={label} className="flex flex-wrap gap-1.5 no-print">
@@ -66,7 +79,8 @@ export function useRecordPage(records, scope = "") {
   const [filter, setFilter] = useState("");
   const [position, setPosition] = useState({ key: "", page: 1 });
   const [perPage, setPerPage] = useState(25);
-  const key = JSON.stringify([search, filter, scope, perPage]);
+  const [sort, setSort] = useState({ field: "", direction: "asc" });
+  const key = JSON.stringify([search, filter, scope, perPage, sort]);
   useEffect(() => {
     setPosition({ key, page: 1 });
   }, [key]);
@@ -74,10 +88,19 @@ export function useRecordPage(records, scope = "") {
     const text = JSON.stringify(record).toLowerCase();
     return search.toLowerCase().trim().split(/\s+/).every((term) => text.includes(term)) && (!filter || text.includes(filter.toLowerCase()));
   });
+  if (sort.field) {
+    filtered.sort((a, b) => {
+      const read = (record) => sort.field.split(".").reduce((value, part) => value?.[part], record);
+      const left = read(a);
+      const right = read(b);
+      const comparison = String(left ?? "").localeCompare(String(right ?? ""), undefined, { numeric: true, sensitivity: "base" });
+      return sort.direction === "asc" ? comparison : -comparison;
+    });
+  }
   const lastPage = Math.max(1, Math.ceil(filtered.length / perPage));
   const page = position.key === key ? Math.min(position.page, lastPage) : 1;
   const onPage = (value) => setPosition({ key, page: value });
-  return { search, setSearch, filter, setFilter, page, perPage, setPerPage, lastPage, total: filtered.length,
+  return { search, setSearch, filter, setFilter, sort, onSort: (field) => setSort((current) => nextSort(current, field)), page, perPage, setPerPage, lastPage, total: filtered.length,
     rows: filtered.slice((page - 1) * perPage, page * perPage), onPage,
     reset: () => { setSearch(""); setFilter(""); onPage(1); } };
 }

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import { Pencil, Plus, Power, RefreshCw, Settings2, Trash2, X } from "lucide-react";
 import { useDialog } from "./AppDialog";
+import { SortHeader, nextSort } from "./RecordControls";
 
 const SECTIONS = [
   { key: "departments", label: "Departments", singular: "Department" },
@@ -65,6 +66,7 @@ export default function SystemConfiguration({ apiBase = "/api/v1", onChanged }) 
   const [form, setForm] = useState(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState(null);
+  const [sort, setSort] = useState({ field: "", direction: "asc" });
 
   const current = SECTIONS.find((item) => item.key === section);
   const fields = current.option ? FIELDS.option : FIELDS[section];
@@ -100,7 +102,7 @@ export default function SystemConfiguration({ apiBase = "/api/v1", onChanged }) 
   };
 
   useEffect(() => { load(); }, []);
-  useEffect(() => { setSearch(""); setForm(null); }, [section]);
+  useEffect(() => { setSearch(""); setForm(null); setSort({ field: "", direction: "asc" }); }, [section]);
 
   const isReserved = (record) => section === "employment_statuses" && reservedCodes.includes(record.code);
   const codeLocked = (record) => Boolean(record && (record.usage_count > 0 || isReserved(record)));
@@ -188,6 +190,17 @@ export default function SystemConfiguration({ apiBase = "/api/v1", onChanged }) 
     grade_levels: [["Level", (r) => r.level_number], ["Steps", (r) => `${r.min_step}–${r.max_step}`]],
     employment_statuses: [["Code", (r) => r.code], ["Nominal roll", (r) => (r.is_active_nominal ? "Counted" : "Excluded")]],
   }[section] || [["Order", (r) => r.sort_order]];
+  const sortValue = (record) => {
+    if (sort.field === "name") return label(record);
+    if (sort.field === "usage") return record.usage_count;
+    if (sort.field === "status") return record.is_active ? "Active" : "Inactive";
+    return columns.find(([heading]) => heading === sort.field)?.[1](record);
+  };
+  const sortedRecords = sort.field ? [...records].sort((a, b) => {
+    const result = String(sortValue(a) ?? "").localeCompare(String(sortValue(b) ?? ""), undefined, { numeric: true, sensitivity: "base" });
+    return sort.direction === "asc" ? result : -result;
+  }) : records;
+  const onSort = (field) => setSort((currentSort) => nextSort(currentSort, field));
 
   return (
     <div className="space-y-4">
@@ -292,17 +305,17 @@ export default function SystemConfiguration({ apiBase = "/api/v1", onChanged }) 
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500">
                 <tr>
-                  <th scope="col" className="px-4 py-2.5 font-bold">{current.option ? "Value" : "Name"}</th>
-                  {columns.map(([heading]) => <th key={heading} scope="col" className="px-4 py-2.5 font-bold">{heading}</th>)}
-                  <th scope="col" className="px-4 py-2.5 font-bold">In use</th>
-                  <th scope="col" className="px-4 py-2.5 font-bold">Status</th>
+                  <SortHeader label={current.option ? "Value" : "Name"} field="name" sort={sort} onSort={onSort} className="px-4 py-2.5 font-bold" />
+                  {columns.map(([heading]) => <SortHeader key={heading} label={heading} field={heading} sort={sort} onSort={onSort} className="px-4 py-2.5 font-bold" />)}
+                  <SortHeader label="In use" field="usage" sort={sort} onSort={onSort} className="px-4 py-2.5 font-bold" />
+                  <SortHeader label="Status" field="status" sort={sort} onSort={onSort} className="px-4 py-2.5 font-bold" />
                   <th scope="col" className="px-4 py-2.5 text-right font-bold">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {loading && <tr><td colSpan={columns.length + 4} className="px-4 py-8 text-center text-slate-500">Loading configuration…</td></tr>}
                 {!loading && records.length === 0 && <tr><td colSpan={columns.length + 4} className="px-4 py-8 text-center text-slate-500">{search ? "No values match your search." : "No values have been added yet."}</td></tr>}
-                {!loading && records.map((record) => {
+                {!loading && sortedRecords.map((record) => {
                   const reserved = isReserved(record);
                   const inUse = record.usage_count > 0;
                   return (

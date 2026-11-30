@@ -1,36 +1,46 @@
 import React, { useEffect, useState } from "react";
+import axios from "axios";
 import RetirementNoticeModal from "./RetirementNoticeModal";
-import { Pagination, QuickFilters, RecordFilters, useRecordPage } from "./RecordControls";
+import { Pagination, QuickFilters, RecordFilters, SortHeader, useRecordPage } from "./RecordControls";
 import { ClipboardList, FileText, Hourglass, RefreshCw, TriangleAlert } from "lucide-react";
 
 export default function MilestoneAlerts({ apiBase = "/api/v1", data, loading, onRefresh, initialSubTab = "confirmation_due", onSelectStaff }) {
   const [activeSubTab, setActiveSubTab] = useState(initialSubTab);
   const [selectedNotice, setSelectedNotice] = useState(null);
   const [noticeLoading, setNoticeLoading] = useState(false);
+  const [noticeError, setNoticeError] = useState("");
 
   useEffect(() => setActiveSubTab(initialSubTab), [initialSubTab]);
 
   const handleOpenNotice = async (staffId) => {
+    setNoticeError("");
     setNoticeLoading(true);
     try {
       const res = await axios.get(`${apiBase}/alerts/notice-letter/${staffId}`);
       if (res.data.success) {
-        setSelectedNotice(res.data.data);
+        setSelectedNotice({ ...res.data.data, type: activeSubTab === "confirmation_due" ? "confirmation" : "retirement" });
+      } else {
+        setNoticeError("Could not generate the notice. Please try again.");
       }
     } catch (err) {
-      console.error("Failed to generate notice letter", err);
+      setNoticeError(err.response?.data?.message || "Could not generate the notice. Please try again.");
     } finally {
       setNoticeLoading(false);
     }
   };
 
   const counts = data?.counts || { confirmation_due: 0, retirements_12m: 0, retirements_6m: 0, retirements_3m: 0, overdue: 0 };
-  const currentList = data ? data[activeSubTab] || [] : [];
+  const currentList = (data ? data[activeSubTab] || [] : []).map((staff) => ({
+    ...staff,
+    displayed_number: staff.ogun_employee_number || staff.staff_number,
+    service_years: staff.date_of_first_appointment ? Math.floor((Date.now() - new Date(staff.date_of_first_appointment)) / (1000 * 60 * 60 * 24 * 365.25)) : null,
+  }));
   const records = useRecordPage(currentList, activeSubTab);
   const departmentFilters = [...new Map(currentList.filter((staff) => staff.department?.code).map((staff) => [staff.department.code, { key: staff.department.code, label: staff.department.code }])).values()];
 
   return (
     <div className="space-y-6">
+      {noticeError && <p role="alert" className="p-3 border border-rose-300 bg-rose-50 text-rose-800 rounded text-xs">{noticeError}</p>}
       {/* Header */}
       <div className="bg-white p-4 sm:p-5 rounded-lg border border-slate-200 shadow-xs flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
         <div>
@@ -143,15 +153,15 @@ export default function MilestoneAlerts({ apiBase = "/api/v1", data, loading, on
             <thead>
               <tr className="bg-slate-50 text-slate-700 text-xs font-semibold uppercase border-b border-slate-200">
                 <th className="py-2.5 px-3 w-10 text-center">S/N</th>
-                <th className="py-2.5 px-3 min-w-[80px]">OG No.</th>
-                <th className="py-2.5 px-3 min-w-[180px]">Full Name</th>
-                <th className="py-2.5 px-3 min-w-[160px]">Designation & Cadre</th>
-                <th className="py-2.5 px-3 w-16 text-center">GL</th>
-                <th className="py-2.5 px-3 min-w-[100px]">1st Appt. Date</th>
+                <SortHeader label="OG No." field="displayed_number" sort={records.sort} onSort={records.onSort} className="py-2.5 px-3 min-w-[80px]" />
+                <SortHeader label="Full Name" field="surname" sort={records.sort} onSort={records.onSort} className="py-2.5 px-3 min-w-[180px]" />
+                <SortHeader label="Designation & Cadre" field="designation.name" sort={records.sort} onSort={records.onSort} className="py-2.5 px-3 min-w-[160px]" />
+                <SortHeader label="GL" field="grade_level.level_number" sort={records.sort} onSort={records.onSort} className="py-2.5 px-3 w-16 text-center" />
+                <SortHeader label="1st Appt. Date" field="date_of_first_appointment" sort={records.sort} onSort={records.onSort} className="py-2.5 px-3 min-w-[100px]" />
                 {activeSubTab === "confirmation_due" ? (
-                  <th className="py-2.5 px-3 min-w-[140px]">Years in Service</th>
+                  <SortHeader label="Years in Service" field="service_years" sort={records.sort} onSort={records.onSort} className="py-2.5 px-3 min-w-[140px]" />
                 ) : (
-                  <th className="py-2.5 px-3 min-w-[140px] text-amber-800">Retirement Date</th>
+                  <SortHeader label="Retirement Date" field="expected_retirement_date" sort={records.sort} onSort={records.onSort} className="py-2.5 px-3 min-w-[140px] text-amber-800" />
                 )}
                 <th className="py-2.5 px-3 text-center min-w-[160px]">Actions</th>
               </tr>
